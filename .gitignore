@@ -13,12 +13,6 @@ target/
 .springBeans
 .sts4-cache
 
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/
@@ -32,8 +26,7 @@ build/
 ### VS Code ###
 .vscode/
 
-
-# Local AI context and notes
+### Local AI context and notes ###
 docs/
 .antigravity/
 .agent/
