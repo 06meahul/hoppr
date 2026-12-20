@@ -28,6 +28,7 @@ build/
 
 ### Local AI context and notes ###
 docs/
+docs_notes/
 .antigravity/
 .agent/
 *.local.md
