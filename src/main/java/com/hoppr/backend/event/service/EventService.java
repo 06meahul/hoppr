@@ -1,6 +1,7 @@
 package com.hoppr.backend.event.service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.hoppr.backend.event.dto.CreateEventRequest;
@@ -47,12 +48,14 @@ public class EventService {
             String query,
             Instant from,
             Instant to,
-            Pageable pageable
+            Pageable pageable  
     ) {
         // Cap page size to avoid unbounded queries and default sort to upcoming events first.
         int size = Math.min(Math.max(pageable.getPageSize(), 1), MAX_PAGE_SIZE);
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.ASC, "startTime");
         Pageable safePageable = PageRequest.of(pageable.getPageNumber(), size, sort);
+        // Pageable is an Interface (you cannot write new Pageable()).
+        // PageRequest is the concrete Class that implements Pageable.
 
         String normalizedCity = (city == null || city.isBlank()) ? null : city.trim();
         String normalizedQuery = (query == null || query.isBlank()) ? null : query.trim();
@@ -65,7 +68,7 @@ public class EventService {
                 from,
                 to,
                 safePageable
-        ).map(EventSummaryResponse::from);
+        ).map(EventSummaryResponse::from);   // we can use .map(event -> EventSummaryResponse.from(event)) , "from" we built this inside DTO
     }
 
     @Transactional(readOnly = true)
@@ -118,7 +121,8 @@ public class EventService {
         event.setSalesEnd(request.salesEnd());
         event.setStatus(Event.Status.DRAFT);
 
-        return EventResponse.from(eventRepository.save(event), List.of());
+        Event savedEvent = eventRepository.save(event);
+        return EventResponse.from(savedEvent, new ArrayList<>());  //list.off -> makes new empty arraylist 
     }
 
     @Transactional
@@ -152,9 +156,7 @@ public class EventService {
         // Require at least one ticket type so every published event is bookable in Slice 4.
         if (!ticketTypeRepository.existsByEventId(eventId)) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Add at least one ticket type before publishing this event"
-            );
+                    HttpStatus.CONFLICT, "Add at least one ticket type before publishing this event");
         }
 
         event.setStatus(Event.Status.PUBLISHED);

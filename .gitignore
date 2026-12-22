@@ -26,11 +26,6 @@ build/
 ### VS Code ###
 .vscode/
 
-### Local AI context and notes ###
+### doc readme ###
 docs/
-docs_notes/
-.antigravity/
-.agent/
-*.local.md
-
 
