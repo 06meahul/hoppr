@@ -42,8 +42,8 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "booking_reference", nullable = false, length = 30)
-    private String bookingRefrence;
+    @Column(name = "booking_reference",unique = true, nullable = false, length = 30)
+    private String bookingReference;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "customer_id", nullable = false)
