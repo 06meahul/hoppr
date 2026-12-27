@@ -133,6 +133,30 @@ public class BookingService {
         return toBookingResponse(savedBooking, savedItems);
     }
 
+    @Transactional(readOnly = true)
+    public List<BookingResponse> listMyBookings(String customerEmail) {
+        List<Booking> bookings = bookingRepository.findByCustomerEmailOrderByCreatedAtDesc(customerEmail);
+        return bookings.stream()
+                .map(booking -> {
+                    List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
+                    return toBookingResponse(booking, items);
+                })
+                .toList();
+    }
+    
+    @Transactional(readOnly = true)
+    public BookingResponse getBookingById(Long id, String customerEmail, boolean isAdmin) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (!isAdmin && !booking.getCustomer().getEmail().equals(customerEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have access to this booking");
+        }
+
+        List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
+        return toBookingResponse(booking, items);
+    }
+
     private String generateBookingReference() {
         return "BKG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
@@ -159,4 +183,6 @@ public class BookingService {
                 itemResponses
         );
     }
+
+    
 }
