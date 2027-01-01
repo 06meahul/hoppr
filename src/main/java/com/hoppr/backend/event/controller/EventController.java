@@ -89,6 +89,12 @@ public class EventController {
         return eventService.publishEvent(id, authentication.getName());
     }
 
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('ORGANIZER', 'ADMIN')")
+    public EventResponse cancelEvent(@PathVariable Long id, Authentication authentication) {
+        return eventService.cancelEvent(id, authentication.getName());
+    }
+
     // Nested under /api/events/{eventId} because ticket types belong strictly to an event.
     @PostMapping("/{eventId}/ticket-types")
     @PreAuthorize("hasAnyRole('ORGANIZER', 'ADMIN')")

@@ -3,6 +3,8 @@ package com.hoppr.backend.ticket.service;
 import com.hoppr.backend.booking.entity.Booking;
 import com.hoppr.backend.booking.entity.BookingItem;
 import com.hoppr.backend.booking.repository.BookingRepository;
+import com.hoppr.backend.event.entity.TicketType;
+import com.hoppr.backend.event.repository.TicketTypeRepository;
 import com.hoppr.backend.ticket.dto.TicketResponse;
 import com.hoppr.backend.ticket.entity.Ticket;
 import com.hoppr.backend.ticket.repository.TicketRepository;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +25,7 @@ public class TicketService {
 
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
+    private final TicketTypeRepository ticketTypeRepository;
 
     @Transactional
     public List<TicketResponse> issueTicketsForBooking(List<BookingItem> items) {
@@ -61,6 +65,42 @@ public class TicketService {
         return ticketRepository.findByBookingItemBookingId(bookingId).stream()
                 .map(this::toTicketResponse)
                 .toList();
+    }
+
+    @Transactional
+    public TicketResponse cancelTicket(Long ticketId, String callerEmail, boolean isAdmin) {
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
+
+        Booking booking = ticket.getBookingItem().getBooking();
+        if (!isAdmin && !booking.getCustomer().getEmail().equals(callerEmail)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to cancel this ticket");
+        }
+
+        if (ticket.getStatus() == Ticket.Status.CANCELLED) {
+            return toTicketResponse(ticket);
+        }
+
+        Booking lockedBooking = bookingRepository.findByIdForUpdate(booking.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        TicketType ticketType = ticketTypeRepository
+                .findByIdForUpdate(ticket.getBookingItem().getTicketType().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket type not found"));
+
+        ticket.setStatus(Ticket.Status.CANCELLED);
+        ticket.setCancelledAt(Instant.now());
+        ticketRepository.save(ticket);
+
+        ticketType.setSoldQuantity(Math.max(0, ticketType.getSoldQuantity() - 1));
+        ticketTypeRepository.save(ticketType);
+
+        boolean hasActiveTickets = ticketRepository
+                .existsByBookingItemBookingIdAndStatus(lockedBooking.getId(), Ticket.Status.ACTIVE);
+        lockedBooking.setStatus(hasActiveTickets ? Booking.Status.PARTIALLY_CANCELLED : Booking.Status.CANCELLED);
+        bookingRepository.save(lockedBooking);
+
+        return toTicketResponse(ticket);
     }
 
     private String generateTicketNumber() {
