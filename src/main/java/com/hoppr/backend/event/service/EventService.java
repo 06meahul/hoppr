@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.hoppr.backend.booking.entity.Booking;
+import com.hoppr.backend.booking.repository.BookingRepository;
 import com.hoppr.backend.event.dto.CreateEventRequest;
 import com.hoppr.backend.event.dto.EventResponse;
 import com.hoppr.backend.event.dto.EventSummaryResponse;
@@ -16,6 +18,8 @@ import com.hoppr.backend.event.entity.TicketType;
 import com.hoppr.backend.event.repository.EventCategoryRepository;
 import com.hoppr.backend.event.repository.EventRepository;
 import com.hoppr.backend.event.repository.TicketTypeRepository;
+import com.hoppr.backend.ticket.entity.Ticket;
+import com.hoppr.backend.ticket.repository.TicketRepository;
 import com.hoppr.backend.user.dto.UserProfileResponse;
 import com.hoppr.backend.user.entity.User;
 import com.hoppr.backend.user.service.UserService;
@@ -38,6 +42,8 @@ public class EventService {
     private final EventRepository eventRepository;
     private final EventCategoryRepository categoryRepository;
     private final TicketTypeRepository ticketTypeRepository;
+    private final BookingRepository bookingRepository;
+    private final TicketRepository ticketRepository;
     // Cross-module boundary: resolve user info via UserService, never UserRepository directly.
     private final UserService userService;
 
@@ -161,6 +167,51 @@ public class EventService {
 
         event.setStatus(Event.Status.PUBLISHED);
         return toEventResponse(eventRepository.save(event));
+    }
+
+    @Transactional
+    public EventResponse cancelEvent(Long eventId, String callerEmail) {
+        Event event = findEventOrThrow(eventId);
+        verifyOwnerOrAdmin(event, callerEmail);
+
+        if (event.getStatus() == Event.Status.CANCELLED) {
+            return toEventResponse(event);
+        }
+        if (event.getStatus() == Event.Status.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Completed events cannot be cancelled");
+        }
+
+        event.setStatus(Event.Status.CANCELLED);
+        eventRepository.save(event);
+
+        List<Booking> activeBookings = bookingRepository.findByEventIdAndStatusIn(
+                eventId,
+                List.of(Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.PARTIALLY_CANCELLED)
+        );
+        Instant now = Instant.now();
+
+        for (Booking booking : activeBookings) {
+            booking.setStatus(Booking.Status.CANCELLED);
+            bookingRepository.save(booking);
+
+            List<Ticket> tickets = ticketRepository.findByBookingItemBookingId(booking.getId());
+            for (Ticket ticket : tickets) {
+                if (ticket.getStatus() == Ticket.Status.ACTIVE) {
+                    ticket.setStatus(Ticket.Status.CANCELLED);
+                    ticket.setCancelledAt(now);
+                    ticketRepository.save(ticket);
+                }
+            }
+        }
+
+        List<TicketType> ticketTypes = ticketTypeRepository.findByEventIdOrderByPriceAsc(eventId);
+        for (TicketType ticketType : ticketTypes) {
+            ticketType.setReservedQuantity(0);
+            ticketType.setSoldQuantity(0);
+            ticketTypeRepository.save(ticketType);
+        }
+
+        return toEventResponse(event);
     }
 
     @Transactional
